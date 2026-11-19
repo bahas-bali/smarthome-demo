@@ -129,11 +129,11 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--cool); outl
 }
 /* Photo stage: same aspect ratio as the photo, so lamp coordinates line up with real fixtures */
 .hero-photo { container-type: size; }
-.stage, .pins { --w: max(100cqw, calc(100cqh * var(--ar))); --h: calc(var(--w) / var(--ar)); }
+.stage, .pins { --w: calc(max(100cqw, calc(100cqh * var(--ar))) * var(--zoom, 1)); --h: calc(var(--w) / var(--ar)); }
 .stage {
   position: absolute;
   width: var(--w); height: var(--h);
-  left: calc((100cqw - var(--w)) / 2);
+  left: calc((100cqw - var(--w)) * var(--ax, 0.5));
   top: calc((100cqh - var(--h)) * var(--ay));
   animation: fadeIn 0.7s ease both;
 }
@@ -222,26 +222,701 @@ img.layer, .layer > img { display: block; object-fit: fill; }
 .fx-strip::before { border-radius: 4px; background: linear-gradient(90deg, transparent, rgba(255, 246, 225, 0.55) 10%, rgba(255, 246, 225, 0.55) 90%, transparent); filter: blur(2px); }
 .fx-strip::after { width: 110%; aspect-ratio: 5; transform: translate(-50%, -20%); border-radius: 0; background: radial-gradient(ellipse at 50% 0%, rgba(var(--c), 0.45), transparent 70%); }
 
-/* TV screen */
-.tv-screen { position: absolute; z-index: 2; pointer-events: none; opacity: 0; transition: opacity 0.6s ease; border-radius: 2px; }
-.tv-screen.on { opacity: 1; }
-.tv-screen::before {
-  content: ""; position: absolute; inset: 0;
-  background: linear-gradient(120deg, #1d3c6e, #4b8fd6 30%, #f2a65a 55%, #2b5a8a 80%, #102a4a);
-  background-size: 300% 300%;
-  animation: tvContent 9s ease-in-out infinite alternate;
-  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.5);
+/* ---------- Smart TV ----------
+   Timeline after power-on (seconds): 0–0.45 panel wakes · 0.35–2.75 "N" intro · 2.7–7.7 home screen · 7.4+ episode plays.
+   --t0 is a negative offset so a TV that was already on resumes mid-timeline. */
+.tv { --red: #e50914; position: absolute; z-index: 2; pointer-events: none; }
+.tv-plane { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+
+/* ---------- Fixtures drawn into the photo (AC, curtains) ---------- */
+.room-fixtures { position: absolute; inset: 0; pointer-events: none; }
+.quad-plane { position: absolute; inset: 0; pointer-events: none; }
+.room-fixtures .ac-unit {
+  filter: brightness(var(--exp, 1)) sepia(calc(var(--warm, 0) * 0.22));
 }
-.tv-spill {
-  position: absolute; left: 50%; top: 50%;
-  width: 380%; aspect-ratio: 1.6;
-  transform: translate(-50%, -40%);
-  background: radial-gradient(ellipse, rgba(110, 160, 255, 0.3), transparent 62%);
+.room-fixtures .curtain {
+  filter: brightness(calc(var(--exp, 1) * 0.82)) sepia(calc(var(--warm, 0) * 0.3)) contrast(1.08);
+}
+
+/* Split AC — drawn flat at 800×260, then warped onto the side wall */
+.ac-unit { perspective: 900px; }
+.ac-front {
+  position: absolute; left: 0; right: 0; top: 0; height: 80%;
+  border-radius: 34px 34px 6px 6px / 40px 40px 6px 6px;
+  background: linear-gradient(180deg, #fdfdfc 0%, #f4f5f4 38%, #e9ebea 70%, #dcdfde 100%);
+  box-shadow:
+    inset 0 3px 0 rgba(255, 255, 255, 0.95),
+    inset 18px 0 26px rgba(0, 0, 0, 0.05),
+    inset -26px 0 30px rgba(0, 0, 0, 0.09),
+    0 30px 40px -10px rgba(0, 0, 0, 0.28);
+}
+.ac-sheen {
+  position: absolute; left: 4%; right: 30%; top: 8%; height: 18%;
+  border-radius: 40px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0));
+}
+.ac-seam { position: absolute; left: 2%; right: 2%; top: 64%; height: 2px; background: rgba(0, 0, 0, 0.08); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.8); }
+.ac-display {
+  position: absolute; right: 9%; top: 34%;
+  display: flex; align-items: baseline; gap: 2px;
+  height: 22%; padding: 0 14px;
+  border-radius: 10px;
+  background: rgba(30, 36, 40, 0.06);
+  color: transparent;
+  font-size: 40px; font-weight: 600; line-height: 1;
+  transition: color 0.6s, background 0.6s, text-shadow 0.6s;
+}
+.ac-display b { font-weight: 600; align-self: center; }
+.ac-display small { font-size: 24px; align-self: center; }
+.ac-led { width: 10px; height: 10px; border-radius: 50%; align-self: center; margin-right: 10px; background: #b9bfbd; transition: all 0.6s; }
+.ac-unit.on .ac-display { color: #8fd6ff; background: rgba(20, 28, 34, 0.85); text-shadow: 0 0 10px rgba(110, 200, 255, 0.9); }
+.ac-unit.on .ac-led { background: #46e08a; box-shadow: 0 0 10px #46e08a; }
+
+.ac-under {
+  position: absolute; left: 1.5%; right: 1.5%; top: 80%; bottom: 0;
+  border-radius: 0 0 26px 26px;
+  background: linear-gradient(180deg, #c9cdcc, #b4b9b8);
+  perspective: 600px;
+}
+.ac-outlet {
+  position: absolute; left: 5%; right: 5%; top: 18%; bottom: 18%;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #121516, #2a2f30);
+  overflow: hidden;
+}
+.ac-outlet i { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 22px, rgba(255, 255, 255, 0.12) 22px 25px); }
+/* The louver: flush and closed when off, swings down to direct the air when on */
+.ac-flap {
+  position: absolute; left: 4%; right: 4%; top: 12%; bottom: 12%;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #e8ebea, #c4c9c8);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.25);
+  transform-origin: 50% 0;
+  transition: transform 1.8s cubic-bezier(.45, .05, .25, 1);
+}
+.ac-unit.on .ac-flap { transform: rotateX(-62deg) translateY(6px); animation: flapSwing 7s ease-in-out 2s infinite alternate; }
+.ac-unit.mode-fan.on .ac-flap { animation-duration: 4s; }
+@keyframes flapSwing { from { transform: rotateX(-50deg) translateY(6px); } to { transform: rotateX(-72deg) translateY(8px); } }
+
+/* Ceiling cassette — drawn flat at 600×600, warped onto the ceiling */
+.room-fixtures .cassette { filter: brightness(calc(0.35 + var(--exp, 1) * 0.65)) sepia(calc(var(--warm, 0) * 0.2)); }
+.cas-frame {
+  position: absolute; inset: 0;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #fbfbfa, #e3e5e4);
+  box-shadow: inset 0 0 0 6px #d4d7d6, 0 0 0 4px rgba(0, 0, 0, 0.35);
+}
+/* outlet slot along each edge, with a louver that swings open */
+.cas-slot { position: absolute; background: #121516; border-radius: 10px; overflow: hidden; perspective: 400px; }
+.cas-n, .cas-s { left: 16%; right: 16%; height: 11%; }
+.cas-e, .cas-w { top: 16%; bottom: 16%; width: 11%; }
+.cas-n { top: 4%; } .cas-s { bottom: 4%; } .cas-w { left: 4%; } .cas-e { right: 4%; }
+.cas-slot i {
+  position: absolute; inset: 8%;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #f2f3f2, #c9cdcc);
+  transition: transform 1.8s cubic-bezier(.45, .05, .25, 1);
+}
+.cas-n i, .cas-s i { transform-origin: 50% 50%; }
+.cas-e i, .cas-w i { transform-origin: 50% 50%; }
+.cassette.on .cas-n i, .cassette.on .cas-s i { transform: scaleY(0.25); animation: casSwingY 6s ease-in-out 2s infinite alternate; }
+.cassette.on .cas-e i, .cassette.on .cas-w i { transform: scaleX(0.25); animation: casSwingX 6s ease-in-out 2s infinite alternate; }
+@keyframes casSwingY { from { transform: scaleY(0.4); } to { transform: scaleY(0.12); } }
+@keyframes casSwingX { from { transform: scaleX(0.4); } to { transform: scaleX(0.12); } }
+/* centre return-air grille */
+.cas-grille {
+  position: absolute; inset: 19%;
+  border-radius: 8px;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 14px, rgba(0, 0, 0, 0.16) 14px 17px),
+    linear-gradient(135deg, #f1f2f1, #dadddc);
+  box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.08);
+}
+.cas-badge { position: absolute; right: 21%; bottom: 21%; width: 12%; height: 6%; border-radius: 6px; background: rgba(20, 24, 26, 0.12); display: grid; place-items: center; }
+.cas-led { width: 22px; height: 22px; border-radius: 50%; background: #b5bbb9; transition: all 0.6s; }
+.cassette.on .cas-led { background: #46e08a; box-shadow: 0 0 18px #46e08a; }
+.cassette.on .cas-slot { box-shadow: inset 0 0 20px rgba(120, 200, 255, 0.35); }
+
+/* air leaving all four sides: wisps fan out left and right as they fall */
+.cassette-air span:nth-child(-n+6) { animation-name: airFallLeft; }
+.cassette-air span:nth-child(n+7) { animation-name: airFallRight; }
+@keyframes airFallLeft {
+  0% { opacity: 0; transform: translate(0, -10%) scale(0.5, 0.4); }
+  20% { opacity: 0.9; } 70% { opacity: 0.45; }
+  100% { opacity: 0; transform: translate(-40%, 55%) scale(1.5, 1.25); }
+}
+@keyframes airFallRight {
+  0% { opacity: 0; transform: translate(0, -10%) scale(0.5, 0.4); }
+  20% { opacity: 0.9; } 70% { opacity: 0.45; }
+  100% { opacity: 0; transform: translate(40%, 55%) scale(1.5, 1.25); }
+}
+
+/* Conditioned air rolling down from the outlet */
+.ac-air { --air: 190, 228, 255; overflow: visible; opacity: 0; transition: opacity 1.2s ease; }
+.ac-air.mode-fan { --air: 232, 238, 242; }
+.ac-air.on { opacity: 1; transition: opacity 1.6s ease 1.4s; }
+.ac-air span {
+  position: absolute; top: 0;
+  width: 13%; height: 70%;
+  border-radius: 50%;
+  background: linear-gradient(180deg, rgba(var(--air), 0.75), rgba(var(--air), 0.25) 45%, transparent 85%);
+  filter: blur(12px);
   mix-blend-mode: screen;
-  animation: flicker 3.5s ease-in-out infinite alternate;
+  opacity: 0;
+  animation: airFall 3.2s ease-in calc(var(--i) * -0.37s) infinite;
 }
-@keyframes tvContent { 0% { background-position: 0% 50%; } 50% { background-position: 100% 30%; } 100% { background-position: 40% 100%; } }
-@keyframes flicker { 0% { opacity: 0.8; } 40% { opacity: 1; } 60% { opacity: 0.7; } 100% { opacity: 0.95; } }
+.ac-air span:nth-child(even) { animation-duration: 3.8s; width: 10%; }
+.ac-air span:nth-child(3n) { animation-duration: 2.9s; }
+@keyframes airFall {
+  0% { opacity: 0; transform: translate(0, -10%) scale(0.5, 0.4); }
+  20% { opacity: 0.9; }
+  70% { opacity: 0.45; }
+  100% { opacity: 0; transform: translate(14%, 55%) scale(1.5, 1.25); }
+}
+
+/* Venetian blinds — drawn flat at 800×1000, warped onto the window glass */
+.blinds-plane { filter: brightness(var(--exp, 1)) sepia(calc(var(--warm, 0) * 0.22)); }
+.blind-head {
+  position: absolute; left: 0; right: 0; top: 0; height: 4%;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #fbfbfa, #dcdedd);
+  box-shadow: 0 6px 10px rgba(0, 0, 0, 0.18);
+  z-index: 2;
+}
+.blind-panel {
+  position: absolute; left: 0; right: 0; top: 0;
+  overflow: hidden;
+  /* slats: their lit face grows and the gap of light between them closes as the blind comes down */
+  background:
+    repeating-linear-gradient(180deg,
+      #f6f6f4 0, #ffffff 9px, #e6e7e6 calc(15px + var(--tilt, 1) * 6px),
+      #b9bcbb calc(16px + var(--tilt, 1) * 6px),
+      rgba(255, 252, 240, calc(0.75 - var(--tilt, 1) * 0.5)) calc(17px + var(--tilt, 1) * 6px), rgba(255, 252, 240, calc(0.75 - var(--tilt, 1) * 0.5)) 28px);
+  box-shadow: 0 10px 18px rgba(0, 0, 0, 0.2);
+  transition: height 3.6s cubic-bezier(.45, .05, .3, 1);
+}
+/* daylight seen through the gaps */
+.blind-panel::after {
+  content: ""; position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 50% 40%, rgba(255, 252, 238, 0.5), transparent 70%);
+  mix-blend-mode: screen;
+  opacity: calc(var(--day, 0) * 0.8);
+}
+.blind-cords {
+  position: absolute; top: 0; bottom: 0; left: 22%; right: 22%;
+  background:
+    linear-gradient(90deg, transparent calc(50% - 1px), rgba(150, 150, 145, 0.55) calc(50% - 1px), rgba(150, 150, 145, 0.55) calc(50% + 1px), transparent calc(50% + 1px)) 0 0 / 50% 100% repeat-x;
+}
+.blind-rail {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 22px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #ffffff, #cfd2d1);
+  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.3);
+}
+
+/* Curtains */
+.curtains { position: absolute; inset: 0; pointer-events: none; }
+.curtain {
+  position: absolute;
+  --pleat: calc(100% / var(--n));
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.18) 0, rgba(0, 0, 0, 0.04) 1.6%, transparent 3%),
+    linear-gradient(0deg, rgba(0, 0, 0, 0.08), transparent 4%),
+    repeating-linear-gradient(90deg,
+      #f4f4f2 0, #ffffff calc(var(--pleat) * 0.22), #eceded calc(var(--pleat) * 0.45),
+      #c9cbcb calc(var(--pleat) * 0.62), #e4e5e5 calc(var(--pleat) * 0.8), #f4f4f2 var(--pleat));
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.18);
+  opacity: 0;
+  -webkit-mask-image: linear-gradient(180deg, #000 92%, transparent);
+  mask-image: linear-gradient(180deg, #000 92%, transparent);
+  transform-origin: 50% 0;
+  transition: width 3.6s cubic-bezier(.45, .05, .3, 1), left 3.6s cubic-bezier(.45, .05, .3, 1), opacity 0.5s ease 3.4s;
+}
+/* daylight glowing through the sheer fabric */
+.curtain::after {
+  content: ""; position: absolute; inset: 14% 6% 10%;
+  background: radial-gradient(ellipse at 50% 45%, rgba(255, 252, 240, 0.85), transparent 70%);
+  mix-blend-mode: screen;
+  opacity: calc(var(--day, 0) * 0.55);
+}
+.curtains.shown .curtain { opacity: 0.97; transition: width 3.6s cubic-bezier(.45, .05, .3, 1), left 3.6s cubic-bezier(.45, .05, .3, 1), opacity 0.25s ease; }
+.curtain { transition-property: width, left, clip-path, opacity; }
+.curtains.shown .curtain { transition-property: width, left, clip-path, opacity; transition-duration: 3.6s, 3.6s, 3.6s, 0.25s; }
+
+/* Sheer voile like the Master Bedroom's own curtains: see-through lavender-grey with fine woven stripes */
+.curtains.voile .curtain {
+  background:
+    repeating-linear-gradient(0deg, rgba(70, 64, 88, 0.32) 0 1px, transparent 1px 3px, rgba(255, 255, 255, 0.12) 3px 4px, transparent 4px 7px),
+    repeating-linear-gradient(90deg,
+      rgba(150, 142, 172, 0.42) 0, rgba(190, 184, 210, 0.26) calc(var(--pleat) * 0.25), rgba(128, 120, 150, 0.5) calc(var(--pleat) * 0.55),
+      rgba(96, 88, 116, 0.62) calc(var(--pleat) * 0.72), rgba(150, 142, 172, 0.42) var(--pleat));
+  box-shadow: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.curtains.voile .curtain::after { opacity: calc(var(--day, 0) * 0.3); }
+.curtains.voile.shown .curtain { opacity: 1; }
+.room-fixtures .curtains.voile .curtain { filter: brightness(calc(0.45 + var(--exp, 1) * 0.6)) sepia(calc(var(--warm, 0) * 0.25)); }
+
+/* the AC's airflow makes the hems move gently */
+.curtains.sway .curtain { animation: curtainSway 3.4s ease-in-out infinite alternate; }
+.curtains.sway .curtain.right { animation-duration: 2.9s; animation-delay: -1.2s; }
+@keyframes curtainSway { 0% { transform: skewX(0deg); } 50% { transform: skewX(0.7deg); } 100% { transform: skewX(-0.5deg); } }
+
+/* Garage doors: the door texture slides up into the header, the interior shows behind it */
+.gdoor-wrap { display: contents; }
+.gdoor { position: absolute; overflow: hidden; pointer-events: none; background: #050606; }
+.gdoor-inside { position: absolute; inset: 0; }
+/* A photo taken outdoors, relit as a car standing inside a closed garage */
+.gdoor-inside.indoor img {
+  filter:
+    brightness(calc(0.1 + var(--lamp, 0) * 0.52))
+    contrast(1.25) saturate(0.7) sepia(0.12);
+}
+.garage-walls {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    /* ceiling */
+    linear-gradient(180deg, rgba(4, 5, 6, 0.95) 0%, rgba(4, 5, 6, 0.7) 14%, transparent 34%),
+    /* dark concrete floor in front of the car */
+    linear-gradient(0deg, rgba(6, 7, 8, 0.92) 0%, rgba(6, 7, 8, 0.55) 16%, transparent 32%),
+    /* side walls falling off into darkness */
+    linear-gradient(90deg, rgba(5, 6, 7, 0.92) 0%, rgba(5, 6, 7, 0.35) 18%, transparent 32%, transparent 68%, rgba(5, 6, 7, 0.35) 82%, rgba(5, 6, 7, 0.92) 100%),
+    radial-gradient(ellipse 75% 65% at 50% 58%, transparent 40%, rgba(0, 0, 0, 0.55) 100%);
+}
+/* Ceiling downlight pooling on the roof and bonnet, plus its reflection on the floor */
+.garage-downlight {
+  position: absolute; inset: 0; pointer-events: none;
+  mix-blend-mode: screen;
+  opacity: var(--lamp, 0);
+  background:
+    radial-gradient(ellipse 9% 4% at 50% 6%, rgba(255, 248, 232, 0.9), transparent 70%),
+    radial-gradient(ellipse 48% 42% at 50% 38%, rgba(255, 236, 205, 0.32), transparent 70%),
+    radial-gradient(ellipse 40% 7% at 50% 86%, rgba(255, 236, 205, 0.18), transparent 70%);
+}
+.garage-downlight::before {
+  content: ""; position: absolute; left: 50%; top: 6%;
+  width: 70%; height: 60%;
+  transform: translateX(-50%);
+  clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%);
+  background: linear-gradient(180deg, rgba(255, 240, 215, 0.22), rgba(255, 240, 215, 0.04) 80%, transparent);
+  filter: blur(4px);
+}
+
+/* Wallbox status light on the garage wall: breathing green while charging */
+.gdoor-wallbox {
+  position: absolute; left: 4%; top: 38%;
+  width: 34%; aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(120, 255, 170, 0.75) 0 4%, rgba(70, 230, 140, 0.35) 12%, rgba(40, 200, 120, 0.08) 40%, transparent 65%);
+  mix-blend-mode: screen;
+  opacity: 0;
+  transition: opacity 0.6s;
+}
+.gdoor-wallbox.on { opacity: 1; animation: wallboxBreath 2.4s ease-in-out infinite; }
+@keyframes wallboxBreath { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+.gdoor-inside img {
+  width: 100%; height: 100%; object-fit: cover; object-position: 50% 62%; display: block;
+  filter: brightness(calc(0.18 + var(--lamp, 0) * 0.75)) saturate(calc(0.6 + var(--lamp, 0) * 0.5));
+}
+/* Warm opener light inside, plus darkness at the top where the raised door sits */
+.gdoor-lamp {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.75) 0%, rgba(0, 0, 0, 0.25) 18%, transparent 35%),
+    radial-gradient(ellipse 70% 60% at 50% 15%, rgba(255, 214, 150, calc(var(--lamp, 0) * 0.35)), transparent 70%);
+}
+.gdoor-panel { position: absolute; inset: 0; overflow: hidden; will-change: transform; }
+.gdoor-scene { position: absolute; }
+.gdoor-scene .layer.base, .gdoor-scene .layer.daylight { object-fit: fill; }
+/* Rubber seal + the shadow the door's bottom edge throws into the garage */
+.gdoor-seal {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 3%;
+  min-height: 2px;
+  background: linear-gradient(180deg, rgba(40, 40, 40, 0.9), #0c0c0c);
+  box-shadow: 0 6px 14px 4px rgba(0, 0, 0, calc(0.75 * min(1, var(--open, 0) * 12)));
+}
+/* Light from the open garage falling onto the driveway, in perspective */
+.gdoor-spill {
+  position: absolute; pointer-events: none;
+  clip-path: polygon(20% 0, 80% 0, 100% 100%, 0 100%);
+  background: linear-gradient(180deg, rgba(255, 210, 145, 0.42), rgba(255, 190, 120, 0.1) 60%, transparent);
+  mix-blend-mode: screen;
+  filter: blur(6px);
+  opacity: calc(var(--open, 0) * var(--lamp, 0));
+}
+
+/* ---------- EV charging ---------- */
+.card-icon.ev { background: rgba(80, 220, 140, 0.16); color: #6fe3a4; box-shadow: 0 0 18px rgba(80, 220, 140, 0.25); }
+.ev-card { display: flex; flex-direction: column; gap: 14px; }
+
+.ev-battery { --g1: #2fbf71; --g2: #7af0b0; display: flex; align-items: center; gap: 3px; }
+.ev-battery.tone-mid { --g1: #e0a43a; --g2: #ffd27a; }
+.ev-battery.tone-low { --g1: #e0533a; --g2: #ff9a7a; }
+.ev-cell {
+  position: relative; flex: 1;
+  height: 58px;
+  padding: 4px;
+  border-radius: 14px;
+  border: 2px solid rgba(255, 255, 255, 0.18);
+  background: #0f1312;
+  overflow: visible;
+}
+.ev-nub { width: 6px; height: 22px; border-radius: 0 4px 4px 0; background: rgba(255, 255, 255, 0.22); }
+.ev-fill {
+  position: relative;
+  height: 100%;
+  min-width: 6px;
+  border-radius: 9px;
+  overflow: hidden;
+  background: linear-gradient(90deg, var(--g1), var(--g2));
+  box-shadow: 0 0 18px color-mix(in srgb, var(--g1) 45%, transparent);
+  transition: width 1s linear, background 0.6s;
+}
+/* moving current through the cells while charging */
+.ev-flow {
+  position: absolute; inset: 0;
+  opacity: 0;
+  background: repeating-linear-gradient(110deg, transparent 0 18px, rgba(255, 255, 255, 0.28) 18px 26px, transparent 26px 44px);
+  background-size: 200% 100%;
+}
+.ev-battery.charging .ev-flow { opacity: 1; animation: evFlow 1.2s linear infinite; }
+.ev-battery.charging .ev-fill::after {
+  content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 24px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65));
+  animation: evEdge 1.2s ease-in-out infinite alternate;
+}
+@keyframes evFlow { from { background-position: 0 0; } to { background-position: -88px 0; } }
+@keyframes evEdge { from { opacity: 0.35; } to { opacity: 1; } }
+.ev-limit {
+  position: absolute; top: -6px; bottom: -6px;
+  width: 2px;
+  background: rgba(255, 255, 255, 0.7);
+  transform: translateX(-1px);
+}
+.ev-limit i {
+  position: absolute; bottom: -19px; left: 50%;
+  transform: translateX(-50%);
+  font-style: normal; font-size: 10.5px; font-weight: 700;
+  color: var(--muted);
+}
+.ev-pct {
+  position: absolute; left: 16px; top: 50%;
+  transform: translateY(-50%);
+  display: flex; align-items: center; gap: 4px;
+  font-size: 26px; font-weight: 800; letter-spacing: -0.02em;
+  color: #fff;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.55);
+}
+.ev-pct small { font-size: 14px; font-weight: 700; margin-left: 1px; }
+.ev-pct svg { color: #fff; animation: evBolt 1.4s ease-in-out infinite; }
+@keyframes evBolt { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }
+
+.ev-card .ev-battery:not(.compact) { margin: 2px 0 12px; }
+.ev-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ev-stats div { padding: 10px 12px; border-radius: 12px; background: var(--surface-3); display: flex; flex-direction: column; gap: 2px; }
+.ev-stats small { font-size: 11px; color: var(--muted); }
+.ev-stats strong { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.ev-stats strong span { font-size: 11.5px; font-weight: 500; color: var(--muted); }
+.ev-card.is-charging .ev-stats div:first-child strong { color: #7af0b0; }
+.ev-limit-row { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; color: var(--muted); }
+.segmented.small button { height: 28px; padding: 0 12px; font-size: 12px; }
+.ev-foot { margin: 0; font-size: 11px; color: var(--faint); }
+
+/* Floating charge status above the EV's garage bay */
+.ev-hud {
+  position: absolute; z-index: 4;
+  left: clamp(90px, calc((100cqw - var(--w)) * var(--ax, 0.5) + var(--w) * var(--x)), calc(100cqw - 90px));
+  top: clamp(64px, calc((100cqh - var(--h)) * var(--ay) + var(--h) * var(--y)), calc(100cqh - 28px));
+  transform: translate(-50%, -100%);
+  display: flex; align-items: center; gap: 10px;
+  padding: 8px 14px 8px 10px;
+  border-radius: 16px;
+  background: rgba(14, 17, 17, 0.62);
+  border: 1px solid rgba(122, 240, 176, 0.35);
+  backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4), 0 0 24px rgba(80, 220, 140, 0.12);
+  pointer-events: none;
+  animation: hudIn 0.5s ease both;
+}
+@keyframes hudIn { from { opacity: 0; transform: translate(-50%, -90%); } }
+.ev-hud .ev-battery { width: 64px; }
+.ev-battery.compact .ev-cell { height: 26px; padding: 3px; border-radius: 7px; border-width: 1.5px; }
+.ev-battery.compact .ev-fill { border-radius: 4px; }
+.ev-battery.compact .ev-nub { width: 4px; height: 10px; }
+.ev-hud-text { display: flex; flex-direction: column; line-height: 1.2; white-space: nowrap; }
+.ev-hud-text strong { display: flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ev-hud-text small { font-size: 11.5px; color: rgba(255, 255, 255, 0.75); font-variant-numeric: tabular-nums; }
+.ev-dot { width: 7px; height: 7px; border-radius: 50%; background: #7af0b0; box-shadow: 0 0 8px #7af0b0; animation: evBolt 1.2s ease-in-out infinite; }
+
+/* Sprinklers: water canvas plus the lawn slowly getting wet (and drying again) */
+.sprinkler-canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
+.lawn-wet, .lawn-sheen { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 14s ease; }
+.lawn-wet { z-index: 2; mix-blend-mode: multiply; }
+.lawn-sheen { z-index: 2; mix-blend-mode: screen; }
+.lawn-wet.on { opacity: 0.55; transition-duration: 5s; }
+.lawn-sheen.on { opacity: 1; transition-duration: 6s; }
+/* Rendered at 1600×900 and warped onto the real screen corners with matrix3d */
+.tv-room { left: 0; top: 0; transform-origin: 0 0; backface-visibility: hidden; }
+.tv-room .tv-display { border-radius: 0; box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.6); }
+.tv-room .tv-power { filter: saturate(1.05) contrast(1.04); }
+.tv-room .tv-glass {
+  background:
+    linear-gradient(100deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.05) 22%, transparent 34%),
+    linear-gradient(0deg, rgba(0, 0, 0, 0.25), transparent 30%);
+  box-shadow: inset 0 0 0 6px rgba(10, 10, 10, 0.85), inset 0 0 60px rgba(0, 0, 0, 0.5);
+}
+.tv-display {
+  position: absolute; inset: 0;
+  overflow: hidden;
+  border-radius: 2px;
+  background: #050607;
+  container-type: size;
+}
+.tv-room.is-off .tv-display { background: transparent; }
+.tv-power { position: absolute; inset: 0; background: #000; transform-origin: 50% 50%; animation: tvPowerOn 0.5s cubic-bezier(.2, .8, .3, 1) var(--t0, 0s) both; }
+.is-closing .tv-power { animation: tvPowerOff 0.55s cubic-bezier(.6, 0, .8, .4) forwards; }
+@keyframes tvPowerOn {
+  0% { transform: scale(0.25, 0.006); filter: brightness(6); opacity: 0.9; }
+  45% { transform: scale(1, 0.006); filter: brightness(5); opacity: 1; }
+  100% { transform: scale(1, 1); filter: brightness(1); }
+}
+@keyframes tvPowerOff {
+  0% { transform: scale(1, 1); filter: brightness(1); }
+  45% { transform: scale(1, 0.006); filter: brightness(5); }
+  100% { transform: scale(0, 0.006); filter: brightness(6); opacity: 0; }
+}
+.tv-glass {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(115deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.03) 28%, transparent 40%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05), inset 0 0 18px rgba(0, 0, 0, 0.55);
+}
+
+/* 1 · Intro */
+.tv-intro {
+  position: absolute; inset: 0;
+  display: grid; place-items: center;
+  background: #000;
+  opacity: 0;
+  animation: tvIntro 2.4s linear calc(var(--t0, 0s) + 0.35s) both;
+}
+.tv-n {
+  position: relative;
+  font-size: 46cqh; font-weight: 800; line-height: 1;
+  color: var(--red);
+  transform: scaleX(0.8);
+  text-shadow: 0 0 6cqh rgba(229, 9, 20, 0.7), 0 0 18cqh rgba(229, 9, 20, 0.35);
+  animation: tvN 2.4s cubic-bezier(.5, 0, .7, .4) calc(var(--t0, 0s) + 0.35s) both;
+}
+.tv-burst {
+  position: absolute; left: 50%; top: 50%;
+  width: 60cqh; height: 100cqh;
+  transform: translate(-50%, -50%) scaleX(0);
+  background: repeating-linear-gradient(90deg, #e50914 0 4%, #ff7a3d 4% 7%, #b20710 7% 11%, #ffcf5a 11% 13%, #7b1fa2 13% 16%, #2f80ed 16% 19%, #e50914 19% 23%);
+  filter: blur(0.6cqh);
+  opacity: 0;
+  animation: tvBurst 0.9s ease-in calc(var(--t0, 0s) + 1.85s) both;
+}
+@keyframes tvIntro { 0% { opacity: 0; } 8% { opacity: 1; } 88% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+@keyframes tvN {
+  0% { transform: scale(0.55) scaleX(0.8); opacity: 0; }
+  14% { transform: scale(1) scaleX(0.8); opacity: 1; }
+  62% { transform: scale(1.08) scaleX(0.8); opacity: 1; }
+  100% { transform: scale(7) scaleX(0.8); opacity: 0; }
+}
+@keyframes tvBurst {
+  0% { transform: translate(-50%, -50%) scaleX(0.05); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(4, 1.2); opacity: 0; }
+}
+
+/* 2 · Netflix-style home screen */
+.tv-browse {
+  position: absolute; inset: 0;
+  background: #141414;
+  color: #fff;
+  opacity: 0;
+  animation: tvBrowse 5s ease calc(var(--t0, 0s) + 2.7s) both;
+}
+@keyframes tvBrowse {
+  0% { opacity: 0; transform: scale(1.04); }
+  8% { opacity: 1; transform: scale(1); }
+  86% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.18); visibility: hidden; }
+}
+.nf-hero-img {
+  position: absolute; inset: 0 0 18% 0;
+  width: 100%; height: 82%;
+  object-fit: cover;
+  animation: kenBurnsA 6s ease-out calc(var(--t0, 0s) + 2.7s) both;
+}
+.nf-shade {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(90deg, rgba(20, 20, 20, 0.92) 0%, rgba(20, 20, 20, 0.45) 45%, transparent 70%),
+    linear-gradient(0deg, #141414 18%, rgba(20, 20, 20, 0) 50%),
+    linear-gradient(180deg, rgba(0, 0, 0, 0.6), transparent 22%);
+}
+.nf-top {
+  position: absolute; left: 4cqw; right: 4cqw; top: 4cqh;
+  display: flex; align-items: center; gap: 2.6cqw;
+  font-size: 3.4cqh; color: rgba(255, 255, 255, 0.8);
+}
+.nf-logo { margin-right: 1.5cqw; font-size: 6.5cqh; font-weight: 800; letter-spacing: 0.02em; color: var(--red); transform: scaleY(1.25); }
+.nf-hero-text {
+  position: absolute; left: 4cqw; top: 20cqh; width: 50cqw;
+  display: flex; flex-direction: column; gap: 1.6cqh;
+  animation: nfText 0.8s ease-out calc(var(--t0, 0s) + 3.1s) both;
+}
+.nf-hero-text small { font-size: 3.2cqh; letter-spacing: 0.25em; font-weight: 700; color: rgba(255, 255, 255, 0.85); }
+.nf-hero-text small b { color: var(--red); font-size: 4.2cqh; letter-spacing: 0; }
+.nf-hero-text strong { font-size: 10cqh; font-weight: 800; line-height: 0.95; letter-spacing: 0.02em; text-shadow: 0 0.6cqh 2cqh rgba(0, 0, 0, 0.6); }
+.nf-hero-text em { font-style: normal; font-size: 3.1cqh; color: #46d369; font-weight: 700; }
+.nf-btns { display: flex; gap: 1.6cqw; margin-top: 0.6cqh; }
+.nf-btns i { font-style: normal; font-size: 3.4cqh; font-weight: 700; padding: 1.4cqh 2.4cqw; border-radius: 0.6cqh; background: rgba(109, 109, 110, 0.7); }
+.nf-btns i.play { background: #fff; color: #000; animation: nfPress 0.35s ease calc(var(--t0, 0s) + 6.7s) both; }
+@keyframes nfText { from { opacity: 0; transform: translateY(3cqh); } to { opacity: 1; transform: none; } }
+@keyframes nfPress { 0%, 100% { transform: scale(1); } 50% { transform: scale(0.9); background: #ddd; } }
+.nf-row { position: absolute; left: 4cqw; right: 0; bottom: 4cqh; }
+.nf-row small { display: block; margin-bottom: 1.4cqh; font-size: 3.4cqh; font-weight: 700; }
+.nf-track { display: flex; gap: 1.2cqw; animation: nfScroll 3.4s ease-in-out calc(var(--t0, 0s) + 3.4s) both; }
+.nf-track span { flex: none; width: 21cqw; aspect-ratio: 16 / 9; border-radius: 0.6cqh; overflow: hidden; box-shadow: 0 0 0 0.3cqh transparent; }
+.nf-track span.focus { animation: nfFocus 3.4s ease calc(var(--t0, 0s) + 3.4s) both; }
+.nf-track img { width: 100%; height: 100%; object-fit: cover; display: block; }
+@keyframes nfScroll { 0% { transform: translateX(0); } 55% { transform: translateX(-24cqw); } 100% { transform: translateX(-22cqw); } }
+@keyframes nfFocus { 0%, 60% { box-shadow: 0 0 0 0.4cqh transparent; } 100% { box-shadow: 0 0 0 0.5cqh #fff; } }
+
+/* 3 · Episode playback */
+.tv-play {
+  position: absolute; inset: 0;
+  background: #000;
+  opacity: 0;
+  animation: tvFadeIn 0.9s ease calc(var(--t0, 0s) + 7.4s) forwards;
+}
+@keyframes tvFadeIn { to { opacity: 1; } }
+.tv-scene {
+  position: absolute; inset: 0;
+  opacity: 0;
+  animation: tvScene 24s linear calc(var(--t0, 0s) + 7.4s + var(--i) * 6s) infinite;
+}
+.tv-scene:first-child { animation-name: tvSceneFirst; }
+.tv-scene img {
+  position: absolute; inset: -6%;
+  width: 112%; height: 112%;
+  object-fit: cover;
+  animation: kenBurnsA 24s linear calc(var(--t0, 0s) + 7.4s + var(--i) * 6s) infinite;
+}
+.tv-scene:nth-child(even) img { animation-name: kenBurnsB; }
+@keyframes tvScene { 0% { opacity: 0; } 4% { opacity: 1; } 25% { opacity: 1; } 29% { opacity: 0; } 100% { opacity: 0; } }
+@keyframes tvSceneFirst { 0% { opacity: 1; } 25% { opacity: 1; } 29% { opacity: 0; } 96% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes kenBurnsA { 0% { transform: scale(1) translate(0, 0); } 30% { transform: scale(1.12) translate(-3%, -2%); } 100% { transform: scale(1.12) translate(-3%, -2%); } }
+@keyframes kenBurnsB { 0% { transform: scale(1.12) translate(3%, 1%); } 30% { transform: scale(1) translate(0, 0); } 100% { transform: scale(1) translate(0, 0); } }
+.tv-sub {
+  position: absolute; left: 0; right: 0; bottom: 9cqh;
+  margin: 0;
+  text-align: center;
+  font-size: 5cqh; font-weight: 600;
+  color: #fff;
+  text-shadow: 0 0 1cqh #000, 0 0.3cqh 0.6cqh #000;
+  opacity: 0;
+  animation: tvSub 24s linear calc(var(--t0, 0s) + 7.4s + var(--i) * 6s) infinite;
+}
+@keyframes tvSub { 0%, 6% { opacity: 0; } 9% { opacity: 1; } 21% { opacity: 1; } 23%, 100% { opacity: 0; } }
+.tv-grain {
+  position: absolute; inset: -50%;
+  opacity: 0.12;
+  background-image: repeating-radial-gradient(circle at 17% 32%, rgba(255, 255, 255, 0.5) 0 0.5px, transparent 1px 3px);
+  mix-blend-mode: overlay;
+  animation: tvGrain 0.5s steps(4) infinite;
+}
+@keyframes tvGrain { 0% { transform: translate(0, 0); } 25% { transform: translate(-3%, 2%); } 50% { transform: translate(2%, -3%); } 75% { transform: translate(-2%, -1%); } }
+.tv-osd {
+  position: absolute; left: 4cqw; right: 4cqw; bottom: 3cqh;
+  display: flex; flex-direction: column; gap: 1.6cqh;
+  font-size: 3.6cqh; color: rgba(255, 255, 255, 0.85);
+  opacity: 0;
+  animation: tvOsd 5s ease calc(var(--t0, 0s) + 7.6s) both;
+}
+.tv-osd b { color: #fff; margin-right: 1cqw; }
+@keyframes tvOsd { 0% { opacity: 0; } 12% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+.tv-progress { height: 0.9cqh; min-height: 2px; border-radius: 1cqh; background: rgba(255, 255, 255, 0.25); overflow: hidden; }
+.tv-progress i { display: block; height: 100%; width: 100%; background: var(--red); transform-origin: left; animation: tvProgress 2520s linear calc(var(--t0, 0s) + 7.4s) both; }
+@keyframes tvProgress { from { transform: scaleX(0.02); } to { transform: scaleX(1); } }
+.tv-paused-badge {
+  position: absolute; left: 50%; top: 50%;
+  transform: translate(-50%, -50%);
+  display: grid; place-items: center;
+  width: 16cqh; aspect-ratio: 1; border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  font-size: 5.5cqh; color: #fff;
+  opacity: 0; transition: opacity 0.3s;
+}
+.is-paused .tv-display *, .tv-spill.is-paused { animation-play-state: paused !important; }
+.is-paused .tv-paused-badge { opacity: 1; }
+.is-paused .tv-osd { opacity: 1 !important; animation: none; }
+.is-paused .tv-play { filter: brightness(0.75); }
+
+/* Light the screen throws into the room, following what is on screen */
+.tv-spill {
+  position: absolute; z-index: 1; pointer-events: none;
+  aspect-ratio: 1.5;
+  transform: translate(-50%, -50%);
+  background-color: rgb(0, 0, 0);
+  mask-image: radial-gradient(ellipse closest-side, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.18) 45%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse closest-side, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.18) 45%, transparent 100%);
+  mix-blend-mode: screen;
+  animation:
+    spillBoot 7.4s linear var(--t0, 0s) both,
+    spillPlay 24s linear calc(var(--t0, 0s) + 7.4s) infinite,
+    spillFlicker 2.6s ease-in-out var(--t0, 0s) infinite alternate;
+}
+.tv-spill.is-closing { animation: spillOff 0.5s ease forwards; }
+@keyframes spillBoot {
+  0% { background-color: rgb(255, 255, 255); }
+  6% { background-color: rgb(20, 20, 30); }
+  15% { background-color: rgb(229, 9, 20); }
+  32% { background-color: rgb(229, 30, 30); }
+  38% { background-color: rgb(120, 60, 110); }
+  45% { background-color: rgb(60, 110, 140); }
+  100% { background-color: rgb(70, 120, 150); }
+}
+@keyframes spillPlay {
+  0%, 24% { background-color: rgb(80, 200, 160); }
+  29%, 49% { background-color: rgb(110, 120, 230); }
+  54%, 74% { background-color: rgb(150, 110, 230); }
+  79%, 96% { background-color: rgb(110, 170, 255); }
+  100% { background-color: rgb(80, 200, 160); }
+}
+@keyframes spillFlicker { 0% { opacity: 0.85; } 35% { opacity: 1; } 55% { opacity: 0.78; } 100% { opacity: 0.95; } }
+@keyframes spillOff { 0% { opacity: 1; background-color: rgb(255, 255, 255); } 100% { opacity: 0; } }
+
+/* Preview in the control panel */
+.tv-card { display: flex; flex-direction: column; gap: 12px; }
+.tv-preview {
+  position: relative;
+  width: 100%; aspect-ratio: 16 / 9;
+  border-radius: 10px;
+  padding: 4px;
+  background: linear-gradient(145deg, #2a2f2e, #0d0f0f);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.tv-preview .tv-display { inset: 4px; border-radius: 6px; }
+.tv-standby { position: absolute; inset: 0; display: grid; place-items: center; font-size: 12px; color: #3d4443; letter-spacing: 0.1em; text-transform: uppercase; }
+.tv-controls { display: flex; align-items: center; gap: 12px; }
+.tv-controls button {
+  width: 38px; height: 38px; flex: none;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  border: 0;
+  background: #fff; color: #000;
+  font-size: 12px; font-weight: 800;
+}
+.tv-controls button:disabled { background: var(--surface-3); color: var(--faint); cursor: default; }
+.tv-controls span { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+.tv-controls b { font-size: 13px; }
+.tv-controls small { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-icon.netflix { background: rgba(229, 9, 20, 0.16); color: #ff4b54; }
 
 /* Click targets on the real fixtures */
 .lamp-hit {
@@ -329,7 +1004,7 @@ img.layer, .layer > img { display: block; object-fit: fill; }
 /* Device pins */
 .pin {
   position: absolute; z-index: 3;
-  left: clamp(28px, calc((100cqw - var(--w)) / 2 + var(--w) * var(--x)), calc(100cqw - 28px));
+  left: clamp(28px, calc((100cqw - var(--w)) * var(--ax, 0.5) + var(--w) * var(--x)), calc(100cqw - 28px));
   top: clamp(64px, calc((100cqh - var(--h)) * var(--ay) + var(--h) * var(--y)), calc(100cqh - 28px));
   display: flex; align-items: center; gap: 0;
   padding: 4px;
