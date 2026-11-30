@@ -1,0 +1,56 @@
+/* Shared Energy / Cameras pages placed inside another dashboard.
+   They were built for the Villa grid, so they're released from it here and recoloured through their CSS variables. */
+.hp { color: var(--text); font-family: inherit; }
+.hp .energy-page, .hp .cams-page { grid-column: auto; overflow: visible; padding-right: 0; min-height: 0; }
+
+/* Dark: Overview */
+.hp-dark {
+  --bg: #0e1217; --surface: #161b22; --surface-2: #1e242d; --surface-3: #262d37;
+  --line: rgba(255, 255, 255, 0.07); --line-2: rgba(255, 255, 255, 0.12);
+  --text: #e8edf3; --muted: #8b95a5; --faint: #5f6876; --warm: #34d399; --cool: #60a5fa;
+}
+.hp-dark .energy-page { --ink-2: #c5ccd6; --ink-muted: #8b95a5; --hair: #2b323c; }
+
+/* Light: Tiles, and Warm: Switchplate share the same fixes for the few hard-coded dark surfaces */
+.hp-light {
+  --bg: #f1f3f7; --surface: #ffffff; --surface-2: #f4f5f8; --surface-3: #e8ebf0;
+  --line: rgba(18, 22, 32, 0.08); --line-2: rgba(18, 22, 32, 0.14);
+  --text: #121620; --muted: #697184; --faint: #9aa1b0; --warm: #f59e0b; --cool: #2f6bf2; --good: #12a777;
+}
+.hp-light .energy-page { --ink-2: #3a4050; --ink-muted: #7d8494; --hair: #dde1e8; }
+.hp-warm {
+  --bg: #dcd9d2; --surface: #f5f4f0; --surface-2: #ebe9e3; --surface-3: #e2dfd8;
+  --line: rgba(42, 42, 40, 0.09); --line-2: rgba(42, 42, 40, 0.16);
+  --text: #2a2a28; --muted: #74716a; --faint: #a29e95; --warm: #ff5a1f; --cool: #2f7fd1; --good: #2f9e5b;
+}
+.hp-warm .energy-page { --ink-2: #47453f; --ink-muted: #85827a; --hair: #d6d2c9; }
+
+:is(.hp-light, .hp-warm) :is(.flow-chip, .fn-ring, .fn-car, .dc-tip) { background: var(--surface); }
+:is(.hp-light, .hp-warm) .dc-tip { box-shadow: 0 8px 24px rgba(18, 22, 32, 0.14); }
+:is(.hp-light, .hp-warm) :is(.dc-base) { stroke: var(--line-2); }
+:is(.hp-light, .hp-warm) :is(.dc-dot, .dc-hover circle) { stroke: var(--surface); }
+:is(.hp-light, .hp-warm) :is(.cams-status, .cams-events-head, .ptz button) { color: var(--ink-2, #3a4050); }
+:is(.hp-light, .hp-warm) .segmented button.active { box-shadow: 0 1px 3px rgba(18, 22, 32, 0.12); }
+:is(.hp-light, .hp-warm) :is(.en-card, .en-tile, .cams-events) { border-color: transparent; box-shadow: 0 1px 2px rgba(18, 22, 32, 0.05); }
+
+/* Glass: Wall, on top of the sky gradient */
+.hp-glass {
+  --bg: transparent; --surface: rgba(255, 255, 255, 0.12); --surface-2: rgba(255, 255, 255, 0.1); --surface-3: rgba(255, 255, 255, 0.18);
+  --line: rgba(255, 255, 255, 0.14); --line-2: rgba(255, 255, 255, 0.22);
+  --text: #ffffff; --muted: rgba(255, 255, 255, 0.72); --faint: rgba(255, 255, 255, 0.5); --warm: #ffbd59;
+}
+.hp-glass .energy-page { --ink-2: rgba(255, 255, 255, 0.86); --ink-muted: rgba(255, 255, 255, 0.6); --hair: rgba(255, 255, 255, 0.2); }
+.hp-glass :is(.en-card, .en-tile, .cams-events, .cams-status, .en-live, .segmented) { backdrop-filter: blur(14px); }
+.hp-glass :is(.flow-chip, .fn-ring, .fn-car, .dc-tip) { background: rgba(20, 16, 48, 0.75); }
+
+@media (max-width: 900px) {
+  .hp .en-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hp .en-grid > * { grid-column: 1 / -1; }
+  .hp .cams-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Inside a dashboard the page is narrower than the Villa main column, so keep the stat row on one line when it fits */
+@media (min-width: 1100px) {
+  .hp .en-tiles { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .hp .en-tile strong { font-size: 28px; }
+}
